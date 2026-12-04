@@ -1,4 +1,4 @@
-﻿import bcrypt from "bcryptjs";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import {
   createHash,
@@ -332,7 +332,7 @@ export const requestPasswordReset = async (req, res) => {
         name: user.name,
         otp,
       });
-    } catch {
+    } catch (emailError) {
       // Invalidate the code if email delivery fails.
       await prisma.passwordResetChallenge.deleteMany({
         where: {
@@ -341,7 +341,12 @@ export const requestPasswordReset = async (req, res) => {
         },
       });
 
-      console.error("Password reset email delivery failed.");
+      const safeMessage =
+        emailError instanceof Error
+          ? emailError.message
+          : "Unknown email delivery error";
+
+      console.error("Password reset email delivery failed:", safeMessage);
     }
 
     return res.status(200).json({
