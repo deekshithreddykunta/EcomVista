@@ -1,0 +1,70 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!/.env.example
+!**/.env.example
+
+# Build outputs
+dist/
+build/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Database and backups
+backups/
+*.dump
+*.sql
+*.sqlite
+*.db
+
+# Local test and audit files (root only)
+/*.csv
+/*.txt
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Development backups and source snapshots
+*.bak
+*.backup
+*.before-*
+*.old
+**/backups/
+
+# Local audit and test artifacts
+audit-report.json
+/backend/*_test.csv
+/backend/sample_*.csv
+/backend/recovery_test_*.csv
+/backend/create-recovery-test.js
+/backend/inspect-test-dataset.js
+/backend/test-dataset-*.js
+/backend/verify-*-test.js
+
+# Additional backup naming patterns
+*.backup*
+
+# Local development, patch and regression scripts
+/backend/check-*.js
+/backend/check-*.mjs
+/backend/patch-*.mjs
+/backend/run-*-regression.mjs
+/backend/simulate-*.js
+/backend/verify-*.js
+
+# Prisma migration files are required for production deployment
+!/backend/prisma/migrations/**/migration.sql

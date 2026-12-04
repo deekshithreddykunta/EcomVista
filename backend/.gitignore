@@ -1,0 +1,9 @@
+﻿/generated/prisma
+
+# Private uploaded dataset files
+/storage/
+
+# Private environment configuration
+.env
+.env.*
+!.env.example

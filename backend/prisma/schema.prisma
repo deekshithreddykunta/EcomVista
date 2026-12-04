@@ -1,0 +1,353 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  SALES_MANAGER
+  INVENTORY_MANAGER
+  BUSINESS_ANALYST
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+enum InventoryMovementType {
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+  RETURN
+}
+
+enum DatasetStatus {
+  UPLOADED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum DatasetType {
+  PRODUCTS
+  SALES
+  INVENTORY
+}
+
+enum DatasetImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum DecisionStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  IMPLEMENTED
+  COMPLETED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships            Membership[]
+  invitationsSent        Invitation[]            @relation("InvitationInviter")
+  auditLogs              AuditLog[]              @relation("AuditActor")
+  passwordResetChallenge PasswordResetChallenge?
+}
+
+model Business {
+  id        String   @id @default(cuid())
+  name      String
+  category  String
+  currency  String   @default("INR")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships        Membership[]
+  products           Product[]
+  customers          Customer[]
+  orders             Order[]
+  inventoryMovements InventoryMovement[]
+  datasets           Dataset[]
+  decisions          Decision[]
+  invitations        Invitation[]
+  auditLogs          AuditLog[]
+  simulationScenarios SimulationScenario[]
+}
+
+model Membership {
+  id         String     @id @default(cuid())
+  userId     String
+  businessId String
+  roles      UserRole[] @default([OWNER])
+  isActive   Boolean    @default(true)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@index([businessId])
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  businessId    String
+  sku           String
+  name          String
+  category      String?
+  description   String?
+  sellingPrice  Decimal  @db.Decimal(12, 2)
+  costPrice     Decimal  @db.Decimal(12, 2)
+  stockQuantity Int      @default(0)
+  reorderLevel  Int      @default(10)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orderItems         OrderItem[]
+  inventoryMovements InventoryMovement[]
+  simulationScenarios SimulationScenario[]
+
+  @@unique([businessId, sku])
+  @@index([businessId, name])
+}
+
+model Customer {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  email      String?
+  phone      String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orders   Order[]
+
+  @@index([businessId])
+  @@index([businessId, name])
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  businessId  String
+  customerId  String?
+  orderNumber String
+  orderDate   DateTime    @default(now())
+  status      OrderStatus @default(PENDING)
+  subtotal    Decimal     @db.Decimal(12, 2)
+  discount    Decimal     @default(0) @db.Decimal(12, 2)
+  total       Decimal     @db.Decimal(12, 2)
+  createdAt   DateTime    @default(now())
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+
+  @@unique([businessId, orderNumber])
+  @@index([businessId, orderDate])
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  unitPrice Decimal  @db.Decimal(12, 2)
+  unitCost  Decimal? @db.Decimal(12, 2)
+  lineTotal Decimal  @db.Decimal(12, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+}
+
+model InventoryMovement {
+  id           String                @id @default(cuid())
+  businessId   String
+  productId    String
+  type         InventoryMovementType
+  quantity     Int
+  note         String?
+  movementDate DateTime?
+  createdAt    DateTime              @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@index([productId])
+}
+
+model Dataset {
+  id              String              @id @default(cuid())
+  businessId      String
+  datasetType     DatasetType?
+  fileName        String
+  originalName    String
+  fileType        String
+  status          DatasetStatus       @default(UPLOADED)
+  totalRows       Int?
+  validRows       Int?
+  invalidRows     Int?
+  errorMessage    String?
+  uploadedAt      DateTime            @default(now())
+  storagePath     String?
+  importStatus    DatasetImportStatus @default(PENDING)
+  importStartedAt DateTime?
+  importedRows    Int                 @default(0)
+  skippedRows     Int                 @default(0)
+  failedRows      Int                 @default(0)
+  importedAt      DateTime?
+
+  business         Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  validationIssues DatasetValidationIssue[]
+
+  @@index([businessId, uploadedAt])
+}
+
+model DatasetValidationIssue {
+  id        String   @id @default(cuid())
+  datasetId String
+  rowNumber Int?
+  column    String
+  message   String
+  createdAt DateTime @default(now())
+
+  dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@index([datasetId, rowNumber])
+}
+
+model Decision {
+  id         String @id @default(cuid())
+  businessId String
+
+  recommendationId String?
+  evidence         Json?
+  confidence       String?
+  priority         String?
+
+  title                String
+  description          String?
+  category             String
+  recommendationReason String?
+  suggestedAction      String?
+  assumptions          String?
+
+  expectedImpact Json?
+  actualImpact   Json?
+
+  status        DecisionStatus @default(PROPOSED)
+  implementedAt DateTime?
+  completedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, recommendationId])
+  @@index([businessId, status])
+}
+
+model Invitation {
+  id              String     @id @default(cuid())
+  businessId      String
+  invitedByUserId String
+  name            String
+  email           String
+  roles           UserRole[]
+  tokenHash       String     @unique
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime   @default(now())
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invitedBy User     @relation("InvitationInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, email])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  businessId  String
+  actorUserId String
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorUser User     @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, createdAt])
+  @@index([actorUserId])
+}
+
+model PasswordResetChallenge {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  otpHash             String
+  expiresAt           DateTime
+  attempts            Int       @default(0)
+  resendAfter         DateTime
+  verifiedAt          DateTime?
+  resetTokenHash      String?
+  resetTokenExpiresAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model SimulationScenario {
+  id         String   @id @default(cuid())
+  businessId String
+  productId  String?
+
+  name           String
+  simulationType String
+  productName    String
+  productSku     String?
+
+  inputs Json
+  result Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, simulationType])
+}
