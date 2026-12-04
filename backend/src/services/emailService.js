@@ -1,4 +1,4 @@
-﻿import nodemailer from "nodemailer";
+import nodemailer from "nodemailer";
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, (character) => {
@@ -48,6 +48,67 @@ function createEmailTransport() {
 }
 
 async function sendEmail({ to, subject, text, html }) {
+  const brevoApiKey = process.env.BREVO_API_KEY;
+
+  if (brevoApiKey) {
+    const fromEmail = process.env.BREVO_FROM_EMAIL;
+
+    if (!fromEmail) {
+      throw new Error("Brevo sender email is not configured.");
+    }
+
+    const fromName = process.env.BREVO_FROM_NAME || "EcomVista";
+
+    const recipients = (Array.isArray(to) ? to : [to]).map(
+      (recipient) =>
+        typeof recipient === "string"
+          ? { email: recipient }
+          : recipient
+    );
+
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoApiKey,
+        accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: {
+          name: fromName,
+          email: fromEmail,
+        },
+        to: recipients,
+        subject,
+        ...(html ? { htmlContent: html } : { textContent: text }),
+        replyTo: {
+          name: fromName,
+          email: fromEmail,
+        },
+      }),
+    });
+
+    const responseText = await response.text();
+
+    let result;
+    try {
+      result = responseText ? JSON.parse(responseText) : {};
+    } catch {
+      result = {};
+    }
+
+    if (!response.ok) {
+      const detail =
+        result.message ||
+        result.code ||
+        `HTTP ${response.status}`;
+
+      throw new Error(`Brevo email request failed: ${detail}`);
+    }
+
+    return result;
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
 
   if (apiKey) {
