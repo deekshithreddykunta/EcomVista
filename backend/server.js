@@ -1,4 +1,4 @@
-﻿
+
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -19,6 +19,7 @@ import simulationScenarioRoutes from "./src/routes/simulationScenarioRoutes.js";
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", 1);
 
 const allowedOrigins = new Set([
   process.env.FRONTEND_URL || "http://localhost:5173",
