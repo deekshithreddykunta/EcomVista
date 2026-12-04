@@ -59,24 +59,21 @@ const canAccessModule = (page, roles = []) => {
   if (assignedRoles.includes("OWNER")) return true;
   if (page === "Employee Management") return false;
 
-  if (page === "Data Management") {
-    return assignedRoles.some((role) =>
-      ["INVENTORY_MANAGER", "BUSINESS_ANALYST"].includes(role)
-    );
-  }
+  const modulePermissions = {
+    "Sales": ["SALES_MANAGER", "BUSINESS_ANALYST"],
+    "Products": ["INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+    "Inventory": ["INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+    "Profit Analysis": ["SALES_MANAGER", "BUSINESS_ANALYST"],
+    "Forecasting": ["SALES_MANAGER", "INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+    "Data Management": ["INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+    "Recommendations": ["SALES_MANAGER", "INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+    "Simulations": ["BUSINESS_ANALYST"],
+    "Decision Tracker": ["SALES_MANAGER", "INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+    "Reports": ["SALES_MANAGER", "INVENTORY_MANAGER", "BUSINESS_ANALYST"],
+  };
 
-  return [
-    "Sales",
-    "Products",
-    "Inventory",
-    "Profit Analysis",
-    "Forecasting",
-    "Recommendations",
-    "Simulations",
-    "Decision Tracker",
-    "Reports",
-  ].includes(page) && assignedRoles.some((role) =>
-    ["SALES_MANAGER", "INVENTORY_MANAGER", "BUSINESS_ANALYST"].includes(role)
+  return (modulePermissions[page] || []).some((role) =>
+    assignedRoles.includes(role)
   );
 };
 const navigation = [
