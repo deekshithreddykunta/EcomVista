@@ -1,4 +1,4 @@
-import React, { useEffect, useState, lazy, Suspense } from "react";
+﻿import React, { useEffect, useState, lazy, Suspense } from "react";
 import { businessApi, getApiErrorMessage } from "./services/api";
 import {
   motion,
@@ -267,6 +267,7 @@ export default function App() {
     sales: null,
     profit: null,
     products: null,
+    orders: null,
     recommendations: null,
     error: "",
   });
@@ -306,7 +307,8 @@ export default function App() {
 Promise.allSettled([
       businessApi.salesAnalytics(businessId, params),
       businessApi.profitAnalytics(businessId, params),
-    ]).then(([salesResult, profitResult]) => {
+      businessApi.orders(businessId),
+    ]).then(([salesResult, profitResult, ordersResult]) => {
       if (cancelled) return;
 
       const sales =
@@ -317,6 +319,11 @@ Promise.allSettled([
       const profit =
         profitResult.status === "fulfilled"
           ? profitResult.value.data
+          : null;
+
+      const orders =
+        ordersResult.status === "fulfilled"
+          ? ordersResult.value?.data?.orders ?? []
           : null;
 
       const errors = [];
@@ -334,6 +341,7 @@ Promise.allSettled([
   loading: false,
   sales,
   profit,
+  orders,
   error: errors.join(" | "),
 }));
     });
@@ -901,30 +909,92 @@ if (showPasswordRecovery) {
 <MetricCard
   icon={TrendingUp}
   color="green"
-  label="Gross Profit"
+  label="Estimated Gross Profit"
   value={
-    overviewData.profit?.summary?.profitDataComplete !== true
-      ? "Incomplete data"
-      : overviewData.profit.summary.grossProfit ?? 0
+    (() => {
+      if (
+        !Array.isArray(overviewData.orders) ||
+        !Array.isArray(overviewData.products) ||
+        !overviewData.sales?.summary
+      ) {
+        return "Unavailable";
+      }
+
+      const today = new Date();
+      const end = new Date(today);
+      end.setHours(23, 59, 59, 999);
+
+      const start = new Date(today);
+
+      if (period === "This year") {
+        start.setMonth(0, 1);
+        start.setHours(0, 0, 0, 0);
+      } else if (period === "This month") {
+        start.setDate(1);
+        start.setHours(0, 0, 0, 0);
+      } else {
+        const daysSinceMonday = (today.getDay() + 6) % 7;
+        start.setDate(today.getDate() - daysSinceMonday);
+        start.setHours(0, 0, 0, 0);
+      }
+
+      const productCosts = new Map(
+        overviewData.products.map((product) => [
+          product.id,
+          product.costPrice == null ? null : Number(product.costPrice),
+        ])
+      );
+
+      const relevantOrders = overviewData.orders.filter((order) => {
+        const orderDate = new Date(order.orderDate);
+
+        return (
+          !["CANCELLED", "RETURNED"].includes(order.status) &&
+          orderDate >= start &&
+          orderDate <= end
+        );
+      });
+
+      const hasMissingCosts = relevantOrders.some(
+        (order) =>
+          !Array.isArray(order.items) ||
+          order.items.some(
+            (item) => !Number.isFinite(productCosts.get(item.productId))
+          )
+      );
+
+      if (hasMissingCosts) return "Cost data unavailable";
+
+      const estimatedCost = relevantOrders.reduce(
+        (total, order) =>
+          total +
+          order.items.reduce(
+            (orderTotal, item) =>
+              orderTotal +
+              productCosts.get(item.productId) * Number(item.quantity || 0),
+            0
+          ),
+        0
+      );
+
+      const revenue = Number(overviewData.sales.summary.totalRevenue);
+
+      if (!Number.isFinite(revenue)) return "Unavailable";
+
+      return revenue - estimatedCost;
+    })()
   }
   prefix={
-    overviewData.profit?.summary?.profitDataComplete !== true
-      ? ""
-      : business?.currency === "INR"
-        ? "\u20B9"
-        : `${business?.currency || "INR"} `
+    business?.currency === "INR"
+      ? "\u20B9"
+      : `${business?.currency || "INR"} `
   }
-  caption={
-    overviewData.profit?.summary?.profitDataComplete !== true
-      ? "Historical product costs are missing or unverified"
-      : "Revenue after product costs"
+  caption="Estimated using current product costs; historical costs are unverified"
+  loading={
+    overviewData.loading ||
+    overviewData.orders === null ||
+    overviewData.products === null
   }
-  change={
-    overviewData.profit?.summary?.profitDataComplete !== true
-      ? null
-      : overviewData.profit.summary.profitGrowth
-  }
-  loading={overviewData.loading}
 />
 
               <MetricCard
@@ -1023,7 +1093,7 @@ if (showPasswordRecovery) {
                             fontSize: 10,
                           }}
                           tickFormatter={(value) =>
-                            `₹${value / 1000}k`
+                            `â‚¹${value / 1000}k`
                           }
                         />
 
@@ -1034,7 +1104,7 @@ if (showPasswordRecovery) {
                             fontSize: 11,
                           }}
                           formatter={(value) =>
-                            `₹${Number(value).toLocaleString("en-IN")}`
+                            `â‚¹${Number(value).toLocaleString("en-IN")}`
                           }
                         />
 
@@ -1220,7 +1290,7 @@ if (showPasswordRecovery) {
                         </div>
 
                         <div className="product-sales">
-                          Stock: {Number(product.stockQuantity ?? 0).toLocaleString("en-IN")} · ₹{Number(product.sellingPrice ?? 0).toLocaleString("en-IN")}
+                          Stock: {Number(product.stockQuantity ?? 0).toLocaleString("en-IN")} Â· â‚¹{Number(product.sellingPrice ?? 0).toLocaleString("en-IN")}
                         </div>
                       </motion.div>
                     ))
@@ -1483,11 +1553,11 @@ if (showPasswordRecovery) {
       <footer className="footer">
         <div className="container footer-inner">
           <div>
-         <strong>EcomVista</strong> · See the Data. Make Smarter Decisions.
+         <strong>EcomVista</strong> Â· See the Data. Make Smarter Decisions.
           </div>
 
           <div>
-            © 2026 EcomVista. Business intelligence dashboard.
+            Â© 2026 EcomVista. Business intelligence dashboard.
           </div>
         </div>
       </footer>
@@ -1558,3 +1628,4 @@ if (showPasswordRecovery) {
     </div>
   );
 }
+
